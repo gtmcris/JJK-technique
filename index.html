@@ -85,6 +85,16 @@
         <canvas id="output_canvas"></canvas>
     </div>
 
+    <audio id="voidAudio" loop>
+    <source src="Judas.mp3" type="audio/mpeg">
+    Your browser does not support the audio element.
+</audio>
+
+<audio id="shrineAudio" loop>
+    <source src="sukuna_domain.mp3" type="audio/mpeg">
+    Your browser does not support the audio element.
+</audio>
+
 <script type="module">
     import * as THREE from 'three';
     import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -123,7 +133,7 @@
     const particles = new THREE.Points(geometry, new THREE.PointsMaterial({ size: 0.3, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
     scene.add(particles);
 
-    // Technique Functions 
+    // Technique particle patterns
     function getRed(i) {
         if(i < COUNT * 0.1) {
             const r = Math.random() * 9;
@@ -168,6 +178,158 @@
         } else return { x: 0, y: 0, z: 0, r: 0, g: 0, b: 0, s: 0 };
     }
 
+    function getMahoraga(i) {
+    const total = COUNT;
+    const t = i / total;
+
+    const RING_SHARE = 0.45;
+    const NODE_SHARE = 0.15;
+    const SPOKE_SHARE = 0.20;
+    const BODY_SHARE = 0.20;
+
+    const RADIUS = 32;
+    const NODE_COUNT = 8;
+
+    // ----------------------------
+    // 1. Clean outer ring + golden specks
+    // ----------------------------
+    if (t < RING_SHARE) {
+        const ringParticles = Math.floor(RING_SHARE * total);
+        const idx = i % ringParticles;
+        const angle = (idx / ringParticles) * Math.PI * 2;
+
+        // base ring coordinates (slightly squashed vertically for perspective)
+        const baseX = RADIUS * Math.cos(angle);
+        const baseY = 10 + RADIUS * Math.sin(angle) * 0.4;
+
+        // small probability to spawn a golden spark outside the ring
+        // use seeded-like randomness by mixing i so distribution looks good
+        const rnd = ((i * 9301) % 1000) / 1000; // pseudo-random-ish deterministic
+        if (rnd > 0.92) {
+            // golden particle sitting just outside the ring with jitter
+            const radialJitter = 2.0 + Math.random() * 4.6;
+            const x = (RADIUS + radialJitter) * Math.cos(angle) + (Math.random() - 0.5) * 0.8;
+            const y = 10 + (RADIUS + radialJitter * 0.28) * Math.sin(angle) * 0.4 + (Math.random() - 0.5) * 0.6;
+            const z = (Math.random() - 0.5) * 3.0;
+
+            // warm gold
+            const r = 1.0;
+            const g = 0.72 + Math.random() * 0.18;
+            const b = 0.22 + Math.random() * 0.08;
+            const s = 1.2 + Math.random() * 1.6; // twinkly size
+
+            return { x, y, z, r, g, b, s };
+        }
+
+        // normal ring particle
+        const jitter = (Math.random() - 0.5) * 1.0;
+        const x = baseX + jitter;
+        const y = baseY + (Math.random() - 0.5) * 0.6;
+        const z = (Math.random() - 0.5) * 2.0;
+
+        return { x, y, z, r: 0.95, g: 0.98, b: 1.0, s: 2.5 };
+    }
+
+    // ----------------------------
+    // 2. Circular nodes
+    // ----------------------------
+    const t2 = t - RING_SHARE;
+    if (t2 < NODE_SHARE) {
+        const nodeIndex = Math.floor((t2 / NODE_SHARE) * NODE_COUNT);
+        const angle = (nodeIndex / NODE_COUNT) * Math.PI * 2;
+
+        const x = RADIUS * Math.cos(angle);
+        const y = 10 + RADIUS * Math.sin(angle) * 0.4;
+        const z = 0;
+
+        // nodes slightly pulsing in size (use deterministic mod of i)
+        const pulse = 1.0 + 0.6 * Math.abs(Math.sin(i * 0.013));
+        return { x, y, z, r: 1.0, g: 0.98, b: 0.9, s: 5.4 * pulse };
+    }
+
+    // ----------------------------
+    // 3. Radial spokes
+    // ----------------------------
+    const t3 = t2 - NODE_SHARE;
+    if (t3 < SPOKE_SHARE) {
+        const spokeIndex = Math.floor((t3 / SPOKE_SHARE) * NODE_COUNT);
+        const along = ((t3 / SPOKE_SHARE) * NODE_COUNT) % 1;
+
+        const angle = (spokeIndex / NODE_COUNT) * Math.PI * 2;
+        const radius = along * RADIUS;
+
+        const x = radius * Math.cos(angle);
+        const y = 10 + radius * Math.sin(angle) * 0.4;
+        const z = (Math.sin(along * Math.PI * 4 + spokeIndex) * 0.6);
+
+        // spokes have warm-white tint
+        return { x, y, z, r: 1.0, g: 0.94, b: 0.8, s: 1.6 };
+    }
+
+    // ----------------------------
+    // 4. Simple horn + chest outline
+    // ----------------------------
+    const t4 = (t3 - SPOKE_SHARE) / BODY_SHARE;
+
+    // Left / Right horns sampling
+    const side = t4 < 0.5 ? -1 : 1;
+    const local = (t4 % 0.5) * 2;
+
+    const hornHeight = 36;
+    const hornSpread = 20;
+
+    // two arcs forming horns (simple outline sample)
+    const hornAngle = local * Math.PI; // 0..PI along each horn
+    const x = side * (hornSpread + Math.sin(hornAngle) * 18);
+    const y = 14 + Math.cos(hornAngle) * (hornHeight * 0.7) + local * 6;
+    const z = Math.sin(hornAngle * 0.6) * 1.8;
+
+        // ----------------------------
+    // 5. Golden ambient aura (like neutral particles)
+    // ----------------------------
+
+    const GOLD_SHARE = 0.15;  // 15% of total particles become golden aura
+    const startIndex = (RING_SHARE + NODE_SHARE + SPOKE_SHARE + BODY_SHARE);
+
+    if (t > startIndex) {
+
+        // spherical random distribution
+        const r = 36 + Math.random() * 20;  // around wheel
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+
+        const x = r * Math.sin(phi) * Math.cos(theta);
+        const y = 10 + r * Math.sin(phi) * Math.sin(theta) * 0.4;
+        const z = r * Math.cos(phi);
+
+        // gold glow
+        const glow = 0.6 + Math.random() * 0.4;
+
+        return {
+            x,
+            y,
+            z,
+            r: 1.0,
+            g: 0.75 + glow * 0.2,
+            b: 0.2,
+            s: 0.5 + Math.random() * 0.8
+        };
+    }
+
+
+    // slightly desaturated metallic color
+    return { x, y, z, r: 0.96, g: 0.95, b: 0.9, s: 2.2 };
+}
+
+const voidAudio = document.getElementById('voidAudio');
+    let wasVoid = false;
+
+    const shrineAudio = document.getElementById('shrineAudio');
+    let wasShrine = false;
+
+
+
+
     // Hand Tracking
     let currentTech = 'neutral';
     let shakeIntensity = 0;
@@ -179,38 +341,128 @@
     const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
     hands.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.7 });
 
-    hands.onResults((results) => {
-        canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
-        let detected = 'neutral';
+   hands.onResults((results) => {
+    canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+    let detected = 'neutral';
 
-        if (results.multiHandLandmarks) {
-            results.multiHandLandmarks.forEach((lm) => {
-                drawConnectors(canvasCtx, lm, HAND_CONNECTIONS, {color: glowColor, lineWidth: 5});
-                drawLandmarks(canvasCtx, lm, {color: '#fff', lineWidth: 1, radius: 2});
+    if (results.multiHandLandmarks && results.multiHandedness) {
+        const handsData = results.multiHandLandmarks;
+        const handedness = results.multiHandedness;
 
+        // Draw all hands with slight color difference per hand
+        handsData.forEach((lm, idx) => {
+            const handColor = handedness[idx].label === 'Left' ? '#ff9999' : '#9999ff';
+            drawConnectors(canvasCtx, lm, HAND_CONNECTIONS, {color: handColor, lineWidth: 5});
+            drawLandmarks(canvasCtx, lm, {color: '#fff', lineWidth: 1, radius: 2});
+        });
+
+        // ----------------------------------------------------
+        // Check for closed fist(s) – if ANY hand is a fist → Mahoraga
+        // ----------------------------------------------------
+        let hasFist = false;
+
+        handsData.forEach((lm) => {
+            // Simple & reliable fist detection:
+            // Finger tips should be much lower / closer to palm than if extended
+            // Compare tip Y to PIP or MCP — works in most orientations
+            const isClosed = 
+                lm[8].y  > lm[6].y  + 0.02 &&   // index tip below PIP
+                lm[12].y > lm[10].y + 0.02 &&   // middle
+                lm[16].y > lm[14].y + 0.02 &&   // ring
+                lm[20].y > lm[18].y + 0.02;     // pinky
+
+            // Extra check: thumb often tucked → tip near index MCP
+            const thumbTucked = Math.hypot(lm[4].x - lm[5].x, lm[4].y - lm[5].y) < 0.08;
+
+            if (isClosed && thumbTucked) {
+                hasFist = true;
+            }
+        });
+
+        if (hasFist) {
+            detected = 'mahoraga';
+        } 
+        else {
+            // Only check other gestures if no fist detected
+            handsData.forEach((lm) => {
                 const isUp = (t, p) => lm[t].y < lm[p].y;
                 const pinch = Math.hypot(lm[8].x - lm[4].x, lm[8].y - lm[4].y);
                 
-                if (pinch < 0.04) detected = 'purple';
-                else if (isUp(8,6) && isUp(12,10) && isUp(16,14) && isUp(20,18)) detected = 'shrine';
-                else if (isUp(8,6) && isUp(12,10) && !isUp(16,14)) detected = 'void';
-                else if (isUp(8,6) && !isUp(12,10)) detected = 'red';
+                if (detected === 'neutral') {
+                    if (pinch < 0.04) detected = 'purple';
+                    else if (isUp(8,6) && isUp(12,10) && isUp(16,14) && isUp(20,18)) detected = 'shrine';
+                    else if (isUp(8,6) && isUp(12,10) && !isUp(16,14)) detected = 'void';
+                    else if (isUp(8,6) && !isUp(12,10)) detected = 'red';
+                }
             });
         }
-        updateState(detected);
-    });
+    }
+
+    updateState(detected);
+});
 
     function updateState(tech) {
         if(currentTech === tech) return;
         currentTech = tech;
         const nameEl = document.getElementById('technique-name');
-        shakeIntensity = tech !== 'neutral' ? 0.4 : 0;
+        shakeIntensity = (tech !== 'neutral' && tech !== 'mahoraga') ? 0.4 : (tech === 'mahoraga' ? 0.25 : 0);
 
-        if(tech === 'shrine') { glowColor = '#ff0000'; nameEl.innerText = "Domain Expansion: Malevolent Shrine"; bloomPass.strength = 2.5; }
-        else if(tech === 'purple') { glowColor = '#bb00ff'; nameEl.innerText = "Secret Technique: Hollow Purple"; bloomPass.strength = 4.0; }
-        else if(tech === 'void') { glowColor = '#00ffff'; nameEl.innerText = "Domain Expansion: Infinite Void"; bloomPass.strength = 2.0; }
-        else if(tech === 'red') { glowColor = '#ff3333'; nameEl.innerText = "Reverse Cursed Technique: Red"; bloomPass.strength = 2.5; }
-        else { glowColor = '#00ffff'; nameEl.innerText = "Neutral State"; bloomPass.strength = 1.0; }
+if (tech === 'void') {
+            if (!wasVoid) {  // only trigger when first entering void
+                voidAudio.currentTime = 0;           // restart from beginning
+                voidAudio.play().catch(err => {
+                    console.log("Autoplay prevented:", err);
+                    // Most common reason: user hasn't interacted yet → browser blocks sound
+                });
+            }
+        } else {
+            voidAudio.pause();  // stop when leaving void
+        }
+        wasVoid = (tech === 'void');
+
+        if (tech === 'shrine') {
+            if (!wasShrine) {  // only trigger when first entering void
+                shrineAudio.currentTime = 0;           // restart from beginning
+                shrineAudio.play().catch(err => {
+                    console.log("Autoplay prevented:", err);
+                    // Most common reason: user hasn't interacted yet → browser blocks sound
+                });
+            }
+        } else {
+            shrineAudio.pause();  // stop when leaving void
+        }
+        wasShrine = (tech === 'shrine');
+
+        if(tech === 'shrine') { 
+            glowColor = '#ff0000'; 
+            nameEl.innerText = "Domain Expansion: Malevolent Shrine"; 
+            bloomPass.strength = 2.5; 
+        }
+        else if(tech === 'purple') { 
+            glowColor = '#bb00ff'; 
+            nameEl.innerText = "Secret Technique: Hollow Purple"; 
+            bloomPass.strength = 4.0; 
+        }
+        else if(tech === 'void') { 
+            glowColor = '#00ffff'; 
+            nameEl.innerText = "Domain Expansion: Infinite Void"; 
+            bloomPass.strength = 2.0; 
+        }
+        else if(tech === 'red') { 
+            glowColor = '#ff3333'; 
+            nameEl.innerText = "Reverse Cursed Technique: Red"; 
+            bloomPass.strength = 2.5; 
+        }
+        else if(tech === 'mahoraga') { 
+            glowColor = '#c0c0c0'; 
+            nameEl.innerText = "With this treasure, I summon... Mahoraga"; 
+            bloomPass.strength = 1.0; 
+        }
+        else { 
+            glowColor = '#00ffff'; 
+            nameEl.innerText = "Neutral State"; 
+            bloomPass.strength = 1.0; 
+        }
 
         for(let i=0; i<COUNT; i++) {
             let p;
@@ -220,14 +472,19 @@
                     p = { x: r*Math.sin(ph)*Math.cos(t), y: r*Math.sin(ph)*Math.sin(t), z: r*Math.cos(ph), r: 0.1, g: 0.1, b: 0.2, s: 0.4 };
                 } else p = { x:0, y:0, z:0, r:0, g:0, b:0, s:0 };
             }
-            else if(tech === 'red') p = getRed(i);
-            else if(tech === 'void') p = getVoid(i);
-            else if(tech === 'purple') p = getPurple(i);
-            else if(tech === 'shrine') p = getShrine(i);
+            else if(tech === 'red')    p = getRed(i);
+            else if(tech === 'void')    p = getVoid(i);
+            else if(tech === 'purple')  p = getPurple(i);
+            else if(tech === 'shrine')  p = getShrine(i);
+            else if(tech === 'mahoraga') p = getMahoraga(i);
             
-            targetPositions[i*3] = p.x; targetPositions[i*3+1] = p.y; targetPositions[i*3+2] = p.z;
-            targetColors[i*3] = p.r; targetColors[i*3+1] = p.g; targetColors[i*3+2] = p.b;
-            targetSizes[i] = p.s;
+            targetPositions[i*3]   = p.x;
+            targetPositions[i*3+1] = p.y;
+            targetPositions[i*3+2] = p.z;
+            targetColors[i*3]   = p.r;
+            targetColors[i*3+1] = p.g;
+            targetColors[i*3+2] = p.b;
+            targetSizes[i]      = p.s;
         }
     }
 
@@ -240,7 +497,7 @@
     });
     cameraUtils.start();
 
-    // Animation
+    // Animation loop
     function animate() {
         requestAnimationFrame(animate);
         
@@ -264,17 +521,18 @@
         particles.geometry.attributes.color.needsUpdate = true;
         particles.geometry.attributes.size.needsUpdate = true;
         
-        // UPDATED ROTATION LOGIC: Locking rotation for Shrine
+        // Rotation behavior
         if(currentTech === 'red') {
             particles.rotation.z -= 0.1;
         } else if (currentTech === 'purple') {
             particles.rotation.z += 0.2; 
             particles.rotation.y += 0.05;
+        } else if (currentTech === 'mahoraga') {
+            particles.rotation.set(0, 0, 0); // upright + slow ominous yaw
+            particles.rotation.y += 0.003;
         } else if (currentTech === 'shrine') {
-            // FORCE UPRIGHT: Reset and freeze all rotations
-            particles.rotation.set(0, 0, 0); 
+            particles.rotation.set(0, 0, 0);
         } else {
-            // Default Neutral rotation
             particles.rotation.y += 0.005;
         }
 
